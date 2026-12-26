@@ -32,4 +32,14 @@ function M.sync()
   end
 end
 
+-- Over SSH (nssh) LazyVim leaves the system clipboard alone, so copy each yank to the one of the computer in front
+-- of you, through the terminal. Pasting from there is the terminal's own paste.
+if vim.env.SSH_CONNECTION then
+  vim.api.nvim_create_autocmd("TextYankPost", {
+    callback = function()
+      require("vim.ui.clipboard.osc52").copy("+")(vim.v.event.regcontents)
+    end,
+  })
+end
+
 return M

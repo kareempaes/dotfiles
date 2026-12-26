@@ -1,6 +1,6 @@
 #!/bin/sh
 # Links the configs into ~/.config and the Claude Code hooks into ~/.claude/hooks, with one system's files
-# (macos or linux) as tmux/os.conf and ghostty/os. It never replaces what is there.
+# (macos or linux) as tmux/os.conf and ghostty/os, and nssh into ~/.local/bin. It never replaces what is there.
 set -eu
 os=${1:-}
 repo=$(cd "$(dirname "$0")" && pwd)
@@ -21,6 +21,7 @@ link "$os" "$repo/ghostty/os"
 for name in nvim tmux ghostty; do
   link "$repo/$name" "$HOME/.config/$name"
 done
+link "$repo/nssh" "$HOME/.local/bin/nssh"
 for name in review.py typein.sh; do
   link "$repo/claude/hooks/$name" "$HOME/.claude/hooks/$name"
 done

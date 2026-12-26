@@ -1,0 +1,90 @@
+#!/bin/sh
+# Opens Neovim with this config on a server: nssh [user@]host [file ...]. The first run installs it there, for that
+# user only; every run sends the config as it is here. Needs Ubuntu, Debian or Linux Mint, and internet, there.
+# To remove it there: rm -rf ~/.local/nssh ~/.config/nssh ~/.local/share/nssh ~/.local/state/nssh ~/.cache/nssh
+set -eu
+
+# On the server: this same file, sent along with the config.
+if [ "${1:-}" = --server ]; then
+  version=$2
+  shift 2
+  dir=$HOME/.local/nssh
+  packages=
+  need() { command -v "$1" >/dev/null 2>&1 || packages="$packages $2"; }
+  need git git
+  need curl curl
+  need unzip unzip
+  need cc build-essential
+  need rg ripgrep
+  need fdfind fd-find
+  if [ -n "$packages" ] && [ ! -e "$dir/no-packages" ]; then
+    printf 'Neovim needs these packages here:%s\nInstall them with apt? [Y/n] ' "$packages"
+    read -r answer
+    case $answer in
+      [nN]*) touch "$dir/no-packages" ;; # asked once
+      *)
+        sudo=
+        [ "$(id -u)" = 0 ] || sudo=sudo
+        # shellcheck disable=SC2086 # one word per package
+        $sudo apt-get update -q && $sudo apt-get install -y -q --no-install-recommends ca-certificates $packages
+        ;;
+    esac
+  fi
+  command -v git >/dev/null || { echo "nssh: the plugins need git on this server" >&2; exit 1; }
+
+  if [ ! -x "$dir/$version/bin/nvim" ]; then
+    echo "Installing Neovim $version"
+    arch=$(uname -m | sed 's/aarch64/arm64/')
+    rm -rf "$dir/new" && mkdir "$dir/new"
+    curl -fsSL "https://github.com/neovim/neovim/releases/download/$version/nvim-linux-$arch.tar.gz" -o "$dir/new.tar.gz"
+    tar -xzf "$dir/new.tar.gz" -C "$dir/new" --strip-components=1
+    rm "$dir/new.tar.gz"
+    mv "$dir/new" "$dir/$version"
+  fi
+  mkdir -p "$dir/bin" "$HOME/.config"
+  ln -sfn "$dir/nvim" "$HOME/.config/nssh"
+  # Debian's name for fd
+  ! command -v fdfind >/dev/null || ln -sf "$(command -v fdfind)" "$dir/bin/fd"
+  # Ghostty's own terminal type is unknown to most servers
+  infocmp "$TERM" >/dev/null 2>&1 || TERM=xterm-256color
+  # a name of its own, so a Neovim config already on the server is left alone
+  export TERM NVIM_APPNAME=nssh PATH="$dir/$version/bin:$dir/bin:$PATH"
+  # marksman, the Markdown server, crashes without this or a libicu package
+  export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+  # Plugins at the pinned commits, before a file opens; again only when the pins changed. The first install
+  # rewrites the lock file halfway and takes the rest at their newest, hence the second step.
+  if ! cmp -s "$dir/nvim/lazy-lock.json" "$dir/restored.json"; then
+    echo "Installing the plugins"
+    cp "$dir/nvim/lazy-lock.json" "$dir/new.json"
+    {
+      nvim --headless +qa && cp "$dir/new.json" "$dir/nvim/lazy-lock.json" && nvim --headless "+Lazy! restore" +qa
+    } >"$dir/plugins.log" 2>&1 || { tail "$dir/plugins.log" >&2; exit 1; }
+    mv "$dir/new.json" "$dir/restored.json"
+  fi
+  # Quitting while Mason links a tool leaves a dead link, and then it never installs that tool again.
+  for name in bin share opt; do
+    find "$HOME/.local/share/nssh/mason/$name" -xtype l -delete 2>/dev/null || :
+  done
+  exec nvim "$@"
+fi
+
+[ $# -gt 0 ] || { echo "usage: nssh [user@]host [file ...]" >&2; exit 1; }
+host=$1
+shift
+self=$(readlink "$0" || echo "$0") # install.sh links it into ~/.local/bin
+repo=$(cd "$(dirname "$self")" && pwd)
+version=$(nvim --version | sed -n '1s/^NVIM //p')
+
+# One connection for both steps, so a password is asked for once; ssh closes it a minute after the last use.
+connect() { ssh -o ControlMaster=auto -o ControlPath='~/.ssh/nssh-%C' -o ControlPersist=60 "$@"; }
+
+# What git tracks or would track, so never an ignored file.
+cd "$repo"
+git ls-files -co --exclude-standard nvim nssh | COPYFILE_DISABLE=1 tar --no-xattrs -czf - -T - |
+  connect "$host" 'mkdir -p ~/.local/nssh && cd ~/.local/nssh && rm -rf nvim && tar -xzf -'
+
+quoted=
+for file; do
+  quoted="$quoted '$(printf %s "$file" | sed "s/'/'\\\\''/g")'"
+done
+connect -t "$host" "sh ~/.local/nssh/nssh --server $version$quoted"

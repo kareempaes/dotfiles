@@ -44,15 +44,35 @@ Everything else is shared. The first `nvim` start installs the plugins at the co
 
 Also needed:
 
-- `ANTHROPIC_API_KEY` exported in the shell that starts Neovim. `<leader>ak` and the review side chat call the Claude
-  API with it, on your account.
-- Claude Code, for the edit review.
+- Claude Code, logged in, for the edit review. `<leader>ak` and the review side chat run it too (`claude -p`), on
+  that login.
 - Optional: Neovim downloads its language servers and formatters by itself on first start, and many of them need Node
   or Go to install; `<leader>gg` opens `lazygit`. The editor works without all three (`brew install node go lazygit`
   on macOS).
 
 On macOS, Ghostty also reads `~/Library/Application Support/com.mitchellh.ghostty/config.ghostty` after this config;
 leave that file empty.
+
+## Neovim on a server
+
+`nssh` opens Neovim on a server with this config. It needs Ubuntu, Debian or Linux Mint and internet access there:
+
+```sh
+nssh user@server            # or a name from ~/.ssh/config
+nssh user@server notes.md   # paths start at your home folder there
+```
+
+The first time, it installs the packages Neovim needs with `apt` (it asks, and may want your password there), then
+Neovim and the plugins in your own folders, about 750 MB with the language tools. A Neovim setup that is already
+there is left alone. Every run sends your config as it is here. Language tools that need Node, Go or Python are left
+out until the server has them. What you yank there also lands in your own clipboard. `install.sh` links the command
+into `~/.local/bin`, which has to be on your `PATH`.
+
+To remove it, on the server:
+
+```sh
+rm -rf ~/.local/nssh ~/.config/nssh ~/.local/share/nssh ~/.local/state/nssh ~/.cache/nssh
+```
 
 ## Update and remove
 
@@ -62,7 +82,7 @@ tmux with `C-a r`.
 To remove it, delete the links (the clone is untouched) and move your `.bak` configs back:
 
 ```sh
-rm ~/.config/nvim ~/.config/tmux ~/.config/ghostty ~/.claude/hooks/review.py ~/.claude/hooks/typein.sh
+rm ~/.config/nvim ~/.config/tmux ~/.config/ghostty ~/.claude/hooks/review.py ~/.claude/hooks/typein.sh ~/.local/bin/nssh
 ```
 
 If you set up the edit review, also take its two entries out of `~/.claude/settings.json`.
