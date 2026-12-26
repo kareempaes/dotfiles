@@ -26,7 +26,7 @@ return {
           require("config.ask").ask(math.min(a, b), math.max(a, b))
         end,
         mode = { "n", "v" },
-        desc = "Ask Sonnet to change the selection",
+        desc = "Ask Fable to change the selection",
       },
       {
         "<leader>aA",

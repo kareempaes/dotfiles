@@ -1,4 +1,4 @@
--- Ask Sonnet to change the selected lines (or the cursor line). The change comes back as a pending diff, the same
+-- Ask Fable to change the selected lines (or the cursor line). The change comes back as a pending diff, the same
 -- per-hunk review as for Claude Code's edits, and accepting it puts the new lines in the buffer, unsaved.
 local review = require("config.review")
 local M = {}
@@ -59,7 +59,7 @@ function M.ask(first, last)
         within = within,
         msgs = msgs,
         why = instruction,
-        log = { "You: " .. instruction, "Sonnet: " .. note },
+        log = { "You: " .. instruction, "Fable: " .. note },
         answer = function(line)
           if line == "accept" and vim.api.nvim_buf_get_changedtick(buf) == tick then
             local new = vim.fn.readfile(newfile, "b")

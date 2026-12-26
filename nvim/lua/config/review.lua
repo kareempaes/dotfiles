@@ -4,16 +4,17 @@
 -- Each hunk has a header line with its counter and key hints; when every hunk is decided the review ends,
 -- and the hook sends the accepted ones back as the edit to run. A Bash command's changes come the same way
 -- after it ran (M.propose with an old file).
--- `<leader>ae` revises the proposal with a side chat: Sonnet answers with edits to `newfile` and the diff is
+-- `<leader>ae` revises the proposal with a side chat: Fable answers with edits to `newfile` and the diff is
 -- redrawn. config.ask reuses all of this through M.open for a change the user asks for (no hook involved).
 local M = {}
 local ns = vim.api.nvim_create_namespace("review")
-local MODEL = "claude-sonnet-5-5"
+local MODEL = "claude-fable-5-2"
 local KEYS = { "ga", "gr", "]c", "[c", "<leader>ay", "<leader>an", "<leader>au", "<leader>ai", "<leader>ae" }
 local SYSTEM = "You revise a proposed code edit. Reply with at most two sentences, then one or more "
   .. "<edit><old>text copied exactly from the proposed file</old><new>replacement</new></edit> blocks that "
   .. "turn the proposed file into the one the user wants. Each <old> occurs exactly once; put no extra "
-  .. "newline after <old> or <new>. Never return the whole file."
+  .. "newline after <old> or <new>. Never return the whole file. The prompt is the chat so far in <user> and "
+  .. "<assistant> blocks; answer the last <user>."
 -- buf -> { answer = function(line) called with "accept" or "reject ..." when the review ends, newfile,
 -- saved = { lhs = buffer-local map we shadow }, win/prev = window we took over and what it showed,
 -- created = the buffer did not exist before the review, log = lines of the float,
@@ -221,40 +222,24 @@ local function apply(p, answer)
   return n
 end
 
--- One call to the API with the whole chat so far; the key goes to curl on stdin, never into the arguments or
--- the log. on_done(answer) or on_done(nil, what went wrong), always on the main loop.
-function M.request(msgs, on_done)
-  local key = vim.env.ANTHROPIC_API_KEY
-  if not key or key == "" then
-    return on_done(nil, "ANTHROPIC_API_KEY is not set")
+-- One run of Claude Code (`claude -p`) with the whole chat so far as its prompt. It runs on Claude Code's own
+-- login: an API key in the environment would win over it, so the key is taken out. No tools, no CLAUDE.md,
+-- hooks or MCP, nothing saved. on_done(answer) or on_done(nil, what went wrong), always on the main loop.
+-- `opts` can name another model and system prompt; the handle comes back, so that a caller can cancel.
+function M.request(msgs, on_done, opts)
+  opts = vim.tbl_extend("keep", opts or {}, { model = MODEL, system = SYSTEM })
+  local chat = {}
+  for _, m in ipairs(msgs) do
+    chat[#chat + 1] = ("<%s>\n%s\n</%s>"):format(m.role, m.content, m.role)
   end
-  local body = vim.fn.tempname()
-  vim.fn.writefile({
-    vim.json.encode({
-      model = MODEL,
-      max_tokens = 4096,
-      system = SYSTEM,
-      messages = msgs,
-      output_config = { effort = "low" },
-    }),
-  }, body)
-  local config = table.concat({
-    'url = "https://api.anthropic.com/v1/messages"',
-    'header = "x-api-key: ' .. key .. '"',
-    'header = "anthropic-version: 2023-06-01"',
-    'header = "content-type: application/json"',
-    'data-binary = "@' .. body .. '"',
-  }, "\n")
-  vim.system({ "curl", "-sS", "--max-time", "60", "-K", "-" }, { stdin = config, text = true }, function(out)
+  local cmd = { "env", "-u", "ANTHROPIC_API_KEY", "claude", "-p", "--safe-mode", "--model", opts.model }
+  vim.list_extend(cmd, { "--effort", "low", "--tools", "", "--system-prompt", opts.system })
+  vim.list_extend(cmd, { "--no-session-persistence", "--strict-mcp-config" })
+  return vim.system(cmd, { stdin = table.concat(chat, "\n\n"), text = true, timeout = 60000 }, function(out)
     vim.schedule(function()
-      vim.fn.delete(body)
-      local ok, res = pcall(vim.json.decode, out.stdout or "")
-      local answer = ""
-      for _, block in ipairs(ok and res.content or {}) do
-        answer = answer .. (block.type == "text" and block.text or "")
-      end
-      if answer == "" then
-        return on_done(nil, "no answer: " .. ((ok and res.error and res.error.message) or out.stderr or "bad response"))
+      local answer = vim.trim(out.stdout or "")
+      if out.code ~= 0 or answer == "" then
+        return on_done(nil, ("no answer (exit %d): %s"):format(out.code, answer ~= "" and answer or out.stderr or ""))
       end
       on_done(answer)
     end)
@@ -299,7 +284,7 @@ local function ask(buf, instruction)
         render(buf, p)
       end
     end
-    p.log[#p.log] = "Sonnet: " .. note
+    p.log[#p.log] = "Fable: " .. note
     show(buf)
   end)
 end

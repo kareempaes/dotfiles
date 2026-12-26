@@ -17,9 +17,24 @@ return {
   {
     "saghen/blink.cmp",
     opts = {
-      -- Insert mode: Tab accepts the selected item, as in VSCode (<CR> still does too).
+      -- Insert mode: Tab accepts the selected item, as in VSCode (<CR> still does too), but first the next line
+      -- of a suggestion on screen (config.suggest).
       keymap = {
-        ["<Tab>"] = { "select_and_accept", "snippet_forward", "fallback" },
+        -- closes the menu, then goes on to the end of the line (config.keymaps)
+        ["<M-;>"] = {
+          function(cmp)
+            cmp.hide()
+          end,
+          "fallback",
+        },
+        ["<Tab>"] = {
+          function()
+            return require("config.suggest").tab()
+          end,
+          "select_and_accept",
+          "snippet_forward",
+          "fallback",
+        },
       },
       cmdline = {
         keymap = {

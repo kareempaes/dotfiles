@@ -62,14 +62,33 @@ map({ "n", "x", "o", "i" }, "<M-Down>", jump_statement(true), { desc = "Next sta
 map("c", "<M-Up>", "<Up>")
 map("c", "<M-Down>", "<Down>")
 
--- Option+Shift+arrows select as in VSCode: a word left/right, a line up/down (hold to repeat),
--- through 'keymodel' (options.lua). It drops the Shift before moving, and an Alt arrow moves one
--- character, so the word keys go through Ctrl. Mapped in Insert and on the : line too, where an
--- unmapped Alt chord would act as <Esc> plus the key.
-map({ "n", "x", "i", "c" }, "<M-S-Left>", "<C-S-Left>", { desc = "Select word back" })
-map({ "n", "x", "i", "c" }, "<M-S-Right>", "<C-S-Right>", { desc = "Select word forward" })
-map({ "n", "x", "i", "c" }, "<M-S-Up>", "<S-Up>", { desc = "Select line up" })
-map({ "n", "x", "i", "c" }, "<M-S-Down>", "<S-Down>", { desc = "Select line down" })
+-- A key that starts or extends a selection through 'keymodel' (options.lua). In Normal mode `v` comes first:
+-- when 'keymodel' starts the selection, which-key's popup holds back the move until the next key.
+local function map_select(key, to, desc)
+  map({ "x", "i", "c" }, key, to, { desc = desc })
+  map("n", key, "v" .. to, { desc = desc })
+end
+
+for _, key in ipairs({ "<S-Left>", "<S-Right>", "<S-Up>", "<S-Down>" }) do
+  map("n", key, "v" .. key, { desc = "Select" })
+end
+
+-- Option+Shift+arrows select as in VSCode: a word left/right, a line up/down (hold to repeat).
+-- 'keymodel' drops the Shift before moving, and an Alt arrow moves one character, so the word
+-- keys go through Ctrl. Mapped in Insert and on the : line too, where an unmapped Alt chord
+-- would act as <Esc> plus the key.
+map_select("<M-S-Left>", "<C-S-Left>", "Select word back")
+map_select("<M-S-Right>", "<C-S-Right>", "Select word forward")
+map_select("<M-S-Up>", "<S-Up>", "Select line up")
+map_select("<M-S-Down>", "<S-Down>", "Select line down")
+
+-- Option+A / Option+; go to the start / end of the line, with Shift they select. Option+Shift+; has two
+-- names, like the brackets below.
+map({ "n", "x", "o", "i", "c" }, "<M-a>", "<Home>", { desc = "Start of line" })
+map({ "n", "x", "o", "i", "c" }, "<M-;>", "<End>", { desc = "End of line" })
+map_select("<M-S-a>", "<S-Home>", "Select to start of line")
+map_select("<M-:>", "<S-End>", "Select to end of line")
+map_select("<M-S-;>", "<S-End>", "Select to end of line")
 
 -- Option+Shift+[ / ] cycle the bufferline tabs, as Cmd+Shift+[ / ] does in VSCode (Ghostty keeps
 -- that chord for its own tabs). Through tmux the chord arrives as <M-{>/<M-}>; straight from
@@ -87,13 +106,10 @@ end
 -- first: unmapped there, an Alt chord acts as <Esc> plus the key, so Option+. would repeat the
 -- last change and Option+o open a line. Not on Option: b/f (what Option+Left/Right send), j/k
 -- (move line), n (next reference; plugins/lsp.lua frees p), and Shift+O, Shift+P, [, ], \,
--- which send the Esc-O, Esc-P, Esc-[... that open terminal control sequences. Option+: has two
--- names, like the brackets.
+-- which send the Esc-O, Esc-P, Esc-[... that open terminal control sequences.
 for _, chord in ipairs({
   { "<M-p>", "<leader><space>", "Find Files (Root Dir)" }, -- Cmd+P
   { "<M-e>", "<leader>e", "Explorer Snacks (root dir)" }, -- Cmd+B
-  { "<M-:>", "<leader>sC", "Commands" }, -- Cmd+Shift+P
-  { "<M-S-;>", "<leader>sC", "Commands" },
   { "<M-w>", "<leader>bd", "Delete Buffer" }, -- Cmd+W
   { "<M-.>", "<leader>ca", "Code Action" }, -- Cmd+.
   { "<M-S-f>", "<leader>sg", "Grep (Root Dir)" }, -- Cmd+Shift+F
@@ -114,3 +130,14 @@ map("x", "<M-/>", "gc", { remap = true, desc = "Toggle Comment" })
 for n = 1, 9 do -- Cmd+1..9
   map({ "n", "i" }, "<M-" .. n .. ">", "<cmd>BufferLineGoToBuffer " .. n .. "<cr><esc>", { desc = "Buffer " .. n })
 end
+
+-- Option+Enter writes the empty function at the cursor (config.suggest), and accepts what it shows.
+map("i", "<M-CR>", function()
+  require("config.suggest").key()
+end, { desc = "Suggest the function body, or accept it" })
+vim.api.nvim_create_user_command("SuggestToggle", function()
+  require("config.suggest").toggle()
+end, { desc = "Turn suggestions off or on for this project" })
+vim.api.nvim_create_user_command("SuggestSent", function()
+  require("config.suggest").show_sent()
+end, { desc = "Show what was sent for the last suggestion" })

@@ -109,11 +109,11 @@ Neovim, on top of LazyVim's defaults (`nvim/lua/config/keymaps.lua`); Option is 
 | Option+Left / Right | word back / forward |
 | Option+Up / Down | previous / next statement |
 | Option+Shift+arrows | select by word or line |
+| Option+A / Option+; | start / end of the line, with Shift they select |
 | Option+Shift+[ / ] | previous / next buffer |
 | Option+1..9 | go to buffer N |
 | Option+P, Option+E, Option+O | find files, explorer, LSP symbols |
 | Option+Shift+F, Option+Shift+H | grep, search and replace |
 | Option+S, Option+W | save, close buffer |
 | Option+/, Option+. | toggle comment, code action |
-| Option+: | command palette |
 | Option+` | terminal |
